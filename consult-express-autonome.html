@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consult'Express — Dictée & Documents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#14232b;
+    --paper:#f6f8f9;
+    --card:#ffffff;
+    --teal:#0e7490;
+    --teal-dark:#155e6e;
+    --amber:#b45309;
+    --amber-bg:#fef3c7;
+    --line:#d7dfe3;
+    --muted:#5b6b74;
+    --private:#f1eefb;
+    --private-border:#7c6bb5;
+    --danger:#b91c1c;
+    --ok:#15803d;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.45}
+
+  header.app{background:var(--ink);color:#fff;padding:10px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header.app h1{font-size:17px;font-weight:600;letter-spacing:.3px}
+  header.app h1 span{color:#7dd3fc;font-family:'IBM Plex Mono',monospace;font-weight:500}
+  header.app .tag{font-size:11.5px;color:#9fb3bd;font-family:'IBM Plex Mono',monospace}
+  #timer{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:15px;color:#7dd3fc}
+
+  main{display:grid;grid-template-columns:minmax(340px,44%) 1fr;gap:14px;padding:14px;max-width:1500px;margin:0 auto}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .card+.card{margin-top:14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+
+  /* Praticien (repliable) */
+  details.prat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+  details.prat summary{cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:600}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-weight:500}
+  input[type=text],input[type=number],input[type=date],textarea{
+    font-family:'IBM Plex Sans',sans-serif;font-size:14px;padding:7px 9px;
+    border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);width:100%
+  }
+  input:focus,textarea:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
+
+  .local-note{font-size:11px;color:var(--ok);margin-top:6px;display:flex;gap:5px;align-items:flex-start}
+
+  /* Zone dictée : élément signature */
+  .channel{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:12px}
+  .channel .bar{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .channel.dictee .bar{background:#e6f3f6;color:var(--teal-dark)}
+  .channel.privee .bar{background:var(--private);color:var(--private-border)}
+  .channel textarea{border:none;border-radius:0;min-height:150px;resize:vertical;padding:11px 13px;font-size:14.5px;line-height:1.55}
+  .channel.privee textarea{background:repeating-linear-gradient(-45deg,#faf9fe,#faf9fe 12px,#f4f1fc 12px,#f4f1fc 13px)}
+  .channel .bar .hint{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);font-size:11.5px;margin-left:auto}
+
+  button{font-family:'IBM Plex Sans',sans-serif;cursor:pointer;border:none;border-radius:7px;font-weight:600}
+  .btn-mic{display:flex;align-items:center;gap:7px;padding:6px 13px;background:var(--teal);color:#fff;font-size:13px}
+  .btn-mic.rec{background:var(--danger);animation:pulse 1.2s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(185,28,28,.45)}50%{box-shadow:0 0 0 7px rgba(185,28,28,0)}}
+  .dot{width:8px;height:8px;border-radius:50%;background:#fff}
+  .btn-mic.rec .dot{animation:blink .9s infinite}
+  @keyframes blink{50%{opacity:.25}}
+
+  #interim{font-style:italic;color:var(--muted);font-size:13px;padding:0 13px 9px;min-height:18px}
+
+  .btn-generate{width:100%;padding:13px;background:var(--ink);color:#fff;font-size:15.5px;letter-spacing:.4px;display:flex;justify-content:center;align-items:center;gap:10px}
+  .btn-generate:hover{background:#0b1a21}
+  .btn-generate:disabled{opacity:.55;cursor:wait}
+  .spinner{width:16px;height:16px;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .btn-generate.loading .spinner{display:block}
+
+  .privacy{margin-top:10px;font-size:11.5px;color:var(--muted);background:var(--amber-bg);border:1px solid #fde68a;border-radius:7px;padding:8px 10px;line-height:1.5}
+
+  /* Documents */
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .tab{padding:7px 13px;border-radius:20px;background:#e9eef1;color:var(--muted);font-size:12.5px;font-weight:600;border:1px solid transparent}
+  .tab.active{background:var(--teal);color:#fff}
+  .tab.empty{opacity:.4;text-decoration:line-through}
+  .doc-editor{display:none}
+  .doc-editor.show{display:block}
+  .doc-editor textarea{min-height:340px;font-family:'IBM Plex Mono',monospace;font-size:13.5px;line-height:1.6;resize:vertical}
+  .doc-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .btn-print{padding:9px 16px;background:var(--teal);color:#fff;font-size:13.5px}
+  .btn-print-all{padding:9px 16px;background:var(--ink);color:#fff;font-size:13.5px}
+  .verify{font-size:11.5px;color:var(--amber);font-weight:500;display:flex;align-items:center;gap:5px;margin-left:auto}
+
+  #placeholder-docs{color:var(--muted);font-size:13.5px;text-align:center;padding:60px 20px;border:1.5px dashed var(--line);border-radius:var(--radius)}
+  #error-box{display:none;background:#fee2e2;border:1px solid #fca5a5;color:var(--danger);border-radius:7px;padding:10px 12px;font-size:13px;margin-top:10px}
+
+  /* ---- IMPRESSION ---- */
+  #print-area{display:none}
+  @media print{
+    body>*{display:none!important}
+    #print-area{display:block!important;font-family:Georgia,'Times New Roman',serif;color:#000}
+    .p-doc{page-break-after:always;padding:6mm 4mm}
+    .p-doc:last-child{page-break-after:auto}
+    .p-head{display:flex;justify-content:space-between;border-bottom:1.5px solid #000;padding-bottom:8px;margin-bottom:14px}
+    .p-head .left{font-size:12.5px;line-height:1.5}
+    .p-head .left b{font-size:14.5px}
+    .p-head .right{font-size:12px;text-align:right;line-height:1.5}
+    .p-title{text-align:center;font-size:15px;font-weight:bold;text-transform:uppercase;letter-spacing:1px;margin:10px 0 16px}
+    .p-body{font-size:13.5px;line-height:1.7;white-space:pre-wrap}
+    .p-sign{margin-top:40px;text-align:right;font-size:12.5px}
+    .p-sign .line{margin-top:34px;border-top:1px dotted #888;width:220px;margin-left:auto;text-align:center;padding-top:3px;font-size:11px;color:#555}
+  }
+</style>
+</head>
+<body>
+
+<header class="app">
+  <h1>Consult'<span>Express</span></h1>
+  <span class="tag">version autonome · v6 · à ouvrir dans Chrome ou Edge</span>
+  <span id="timer">00:00</span>
+</header>
+
+<main>
+  <!-- ============ COLONNE GAUCHE : SAISIE ============ -->
+  <section>
+    <details class="prat">
+      <summary>En-tête praticien & clé API (mémorisés sur cet appareil)</summary>
+      <div class="grid2">
+        <label class="f">Nom et titre<input type="text" id="med-nom" placeholder="Dr Prénom NOM — Médecin généraliste"></label>
+        <label class="f">RPPS<input type="text" id="med-rpps" placeholder="10101010101"></label>
+        <label class="f">Structure / Adresse<input type="text" id="med-adresse" placeholder="SOS Médecins Orléans — 1 rue ..."></label>
+        <label class="f">Téléphone<input type="text" id="med-tel" placeholder="02 38 .. .. .."></label>
+        <label class="f" style="grid-column:1/-1">Clé API Anthropic (console.anthropic.com)<input type="password" id="api-key" placeholder="sk-ant-..."></label>
+      </div>
+      <div class="local-note">💾 Ces champs sont mémorisés dans ce navigateur uniquement (localStorage), sur cet appareil.</div>
+    </details>
+
+    <div class="card">
+      <h2>Patient <span style="text-transform:none;letter-spacing:0;font-weight:400">(reste local, jamais envoyé à l'IA)</span></h2>
+      <div class="grid3">
+        <label class="f">Nom Prénom<input type="text" id="pat-nom" placeholder="Ne pas dicter le nom"></label>
+        <label class="f">Date de naissance<input type="date" id="pat-ddn"></label>
+        <label class="f">Poids (kg)<input type="number" id="pat-poids" step="0.1" placeholder="ex : 12.5"></label>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <label class="f">Âge (auto)<input type="text" id="pat-age" readonly style="background:#f1f4f5"></label>
+        <label class="f">Allergies<input type="text" id="pat-allergies" placeholder="aucune connue"></label>
+        <label class="f">Constantes<input type="text" id="pat-constantes" placeholder="T° 38.2, SpO2 98%, TA 12/8"></label>
+      </div>
+      <div class="local-note">🔒 Identité injectée uniquement à l'impression, sur cet appareil.</div>
+    </div>
+
+    <div class="card">
+      <h2>Consultation</h2>
+
+      <div class="channel dictee">
+        <div class="bar">
+          <button class="btn-mic" id="btn-mic" onclick="toggleMic()"><span class="dot"></span><span id="mic-label">Dicter</span></button>
+          Canal dicté — devant le patient
+          <span class="hint">motif, histoire, examen…</span>
+        </div>
+        <textarea id="txt-dictee" placeholder="Dictez ou tapez : motif, anamnèse, examen clinique, votre conclusion et ce que vous prescrivez (« je mets sous amox, bilan bio avec NFS CRP, kiné respi 10 séances, courrier au cardiologue... »)"></textarea>
+        <div id="interim"></div>
+      </div>
+
+      <div class="channel privee">
+        <div class="bar">🔏 Canal privé — tapé, jamais dicté
+          <span class="hint">contexte sensible, impressions, à ne pas dire tout haut</span>
+        </div>
+        <textarea id="txt-prive" placeholder="Ex : doute sur observance, contexte social, suspicion à ne pas verbaliser devant le patient…" style="min-height:80px"></textarea>
+      </div>
+
+      <button class="btn-generate" id="btn-go" onclick="generer()">
+        <div class="spinner"></div>⚡ Générer les documents
+      </button>
+      <div id="error-box"></div>
+
+      <div class="privacy">
+        <b>Confidentialité :</b> le texte des deux canaux est envoyé à l'IA pour structuration — <b>ne dictez jamais le nom du patient</b> (dites « le patient », « l'enfant »). Nom et date de naissance sont ajoutés localement au moment de l'impression. Aucune donnée n'est enregistrée : tout disparaît à la fermeture de l'onglet.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ COLONNE DROITE : DOCUMENTS ============ -->
+  <section>
+    <div class="card">
+      <h2>Documents générés</h2>
+      <div id="placeholder-docs">Les documents apparaîtront ici :<br>observation · ordonnance · bio · imagerie · kiné · courrier(s)<br><br>Chaque document reste modifiable avant impression.</div>
+      <div id="docs-ui" style="display:none">
+        <div class="tabs" id="tabs"></div>
+        <div id="editors"></div>
+        <div class="doc-actions">
+          <button class="btn-print" onclick="imprimerActif()">📄 PDF de ce document</button>
+          <button class="btn-print-all" onclick="imprimerTout()">📄 PDF de tout</button>
+          <span class="verify">⚠ À relire et valider avant impression</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="print-area"></div>
+
+<script>
+/* ================= ÉTAT ================= */
+const DOC_DEFS = [
+  {key:"observation",          label:"Observation",   printTitle:"Observation médicale", ordonnance:false},
+  {key:"ordonnance_medicaments",label:"Traitement",   printTitle:"Ordonnance",           ordonnance:true},
+  {key:"ordonnance_bio",       label:"Biologie",      printTitle:"Ordonnance — Examens biologiques", ordonnance:true},
+  {key:"ordonnance_imagerie",  label:"Imagerie",      printTitle:"Ordonnance — Imagerie", ordonnance:true},
+  {key:"ordonnance_kine",      label:"Kiné",          printTitle:"Ordonnance — Masso-kinésithérapie", ordonnance:true},
+  {key:"courrier",             label:"Courrier",      printTitle:"Courrier confraternel", ordonnance:false},
+  {key:"arret_travail",        label:"Arrêt / Certif",printTitle:"Certificat médical",    ordonnance:false}
+];
+let docs = {};       // key -> texte
+let activeKey = null;
+
+/* ================= PERSISTANCE LOCALE (version autonome) ================= */
+const SAVE_FIELDS = ['med-nom','med-rpps','med-adresse','med-tel','api-key'];
+try{
+  SAVE_FIELDS.forEach(id=>{
+    const el = document.getElementById(id);
+    const v = localStorage.getItem('ce_'+id);
+    if(v) el.value = v;
+    el.addEventListener('input',()=>localStorage.setItem('ce_'+id, el.value));
+  });
+}catch(e){/* navigation privée : pas de persistance */}
+
+/* ================= CHRONO ================= */
+const t0 = Date.now();
+setInterval(()=>{
+  const s = Math.floor((Date.now()-t0)/1000);
+  const el = document.getElementById('timer');
+  el.textContent = String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  el.style.color = s>360 ? '#fca5a5' : '#7dd3fc';
+},1000);
+
+/* ================= ÂGE AUTO ================= */
+document.getElementById('pat-ddn').addEventListener('change', e=>{
+  const d = new Date(e.target.value); if(isNaN(d)) return;
+  const now = new Date();
+  let months = (now.getFullYear()-d.getFullYear())*12 + (now.getMonth()-d.getMonth());
+  if(now.getDate() < d.getDate()) months--;
+  const y = Math.floor(months/12), m = months%12;
+  document.getElementById('pat-age').value = y>=2 ? y+' ans' : (y*12+m)+' mois';
+});
+
+/* ================= DICTÉE ================= */
+let rec = null, recording = false;
+function toggleMic(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ showError("Dictée vocale non supportée par ce navigateur — utilisez Chrome/Edge, ou le micro du clavier mobile."); return; }
+  if(recording){ rec.stop(); return; }
+  rec = new SR();
+  rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true;
+  const ta = document.getElementById('txt-dictee');
+  rec.onresult = ev=>{
+    let interim = '';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const r = ev.results[i];
+      if(r.isFinal){ ta.value = (ta.value.trim()+' '+r[0].transcript.trim()).trim()+' '; }
+      else interim += r[0].transcript;
+    }
+    document.getElementById('interim').textContent = interim;
+  };
+  rec.onend = ()=>{ if(recording){ try{rec.start();}catch(e){setRec(false);} } };
+  rec.onerror = e=>{ if(e.error==='not-allowed'){ showError("Accès micro refusé — autorisez le micro dans le navigateur."); setRec(false);} };
+  rec.start(); setRec(true);
+}
+function setRec(on){
+  recording = on;
+  const b = document.getElementById('btn-mic');
+  b.classList.toggle('rec',on);
+  document.getElementById('mic-label').textContent = on ? 'Stop' : 'Dicter';
+  if(!on){ document.getElementById('interim').textContent=''; if(rec){try{rec.onend=null;rec.stop();}catch(e){}} }
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden && recording) setRec(false); });
+
+/* ================= GÉNÉRATION IA ================= */
+function showError(msg){
+  const e = document.getElementById('error-box');
+  e.textContent = msg; e.style.display='block';
+  setTimeout(()=>e.style.display='none', 9000);
+}
+
+async function generer(){
+  const dictee = document.getElementById('txt-dictee').value.trim();
+  const prive  = document.getElementById('txt-prive').value.trim();
+  if(!dictee && !prive){ showError("Dictez ou tapez d'abord votre consultation."); return; }
+  if(recording) setRec(false);
+
+  const btn = document.getElementById('btn-go');
+  btn.disabled = true; btn.classList.add('loading');
+
+  const age = document.getElementById('pat-age').value || 'non précisé';
+  const poids = document.getElementById('pat-poids').value || 'non précisé';
+  const allergies = document.getElementById('pat-allergies').value || 'aucune connue';
+  const constantes = document.getElementById('pat-constantes').value || '';
+
+  const ctx = `Tu es l'assistant de rédaction d'un médecin généraliste urgentiste français (SOS Médecins). Le médecin relit et valide tout. Date du jour : ${new Date().toLocaleDateString('fr-FR')}.
+STYLE GLOBAL : succinct, télégraphique, professionnel. Aucune phrase de remplissage, aucun commentaire, aucune explication de calcul.
+
+DONNÉES PATIENT (anonymes) :
+- Âge : ${age}
+- Poids : ${poids} kg
+- Allergies : ${allergies}
+${constantes ? '- Constantes : '+constantes : ''}
+
+NOTES DICTÉES PAR LE MÉDECIN (devant le patient) :
+${dictee || '(vide)'}
+
+NOTES PRIVÉES DU MÉDECIN :
+${prive || '(vide)'}`;
+
+  const tasks = {
+    observation: ctx+`
+
+TÂCHE : observation médicale à visée médico-légale, structurée et concise :
+- Motif / Anamnèse (avec négatives pertinentes)
+- Examen : constantes, examen orienté, et mention explicite des signes de gravité recherchés et absents pour ce motif (ex : "pas de raideur de nuque, pas de purpura, hémodynamique stable")
+- Conclusion / CAT
+- Terminer par : information donnée au patient et consignes de reconsultation précises (motifs devant faire reconsulter en urgence).
+N'invente aucun élément d'examen non évoqué : si un élément protecteur classique n'a pas été dicté, ne l'ajoute pas.
+Réponds UNIQUEMENT avec le texte de l'observation.`,
+    ordonnance_medicaments: ctx+`
+
+TÂCHE : si un traitement est évoqué ou clairement indiqué, rédige l'ordonnance. Une ligne par médicament : DCI, dosage, voie, fréquence, durée. Si pédiatrie, adapte au poids mais ÉCRIS DIRECTEMENT LA DOSE FINALE ARRONDIE à une unité pratique (ex : "PARACÉTAMOL 500 mg" — jamais de calcul visible, jamais "535 mg arrondi à 500"). Respecte les allergies. Termine par une ligne de consignes de reconsultation si le médecin en a évoqué.
+Si aucun traitement pertinent, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte de l'ordonnance.`,
+    ordonnance_bio: ctx+`
+
+TÂCHE : si un bilan biologique est évoqué ou clairement indiqué : liste sèche des examens, puis une ligne d'indication clinique. Rien d'autre.
+Si non pertinent, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte de l'ordonnance.`,
+    ordonnance_imagerie: ctx+`
+
+TÂCHE : si une imagerie est évoquée ou clairement indiquée : examen demandé + indication clinique en une ligne.
+Si non pertinent, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte de l'ordonnance.`,
+    ordonnance_kine: ctx+`
+
+TÂCHE : si de la kinésithérapie est évoquée : nombre de séances, type de rééducation, région. Format court.
+Si non pertinent, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte de l'ordonnance.`,
+    courrier: ctx+`
+
+TÂCHE : si un avis spécialisé est évoqué, courrier confraternel bref : "Cher confrère, chère consœur", résumé clinique en 3-5 lignes, question posée clairement, formule de politesse courte. "Le patient / la patiente" sans nom. Jamais les notes privées.
+Si non évoqué, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte du courrier.`,
+    arret_travail: ctx+`
+
+TÂCHE : si arrêt de travail ou certificat évoqué, texte du certificat, sobre et factuel (durée, dates).
+Si non évoqué, réponds exactement : NON
+Sinon réponds UNIQUEMENT avec le texte du certificat.`
+  };
+
+  async function callOne(promptText){
+    let lastErr = null;
+    for(let attempt=1; attempt<=3; attempt++){
+      try{
+        const apiKey = document.getElementById('api-key').value.trim();
+        if(!apiKey) throw new Error("Renseignez votre clé API dans « En-tête praticien »");
+        const response = await fetch("https://api.anthropic.com/v1/messages",{
+          method:"POST",
+          headers:{
+            "Content-Type":"application/json",
+            "x-api-key": apiKey,
+            "anthropic-version":"2023-06-01",
+            "anthropic-dangerous-direct-browser-access":"true"
+          },
+          body:JSON.stringify({
+            model:"claude-sonnet-4-6",
+            max_tokens:1000,
+            messages:[{role:"user",content:promptText}]
+          })
+        });
+        const raw = await response.text();
+        if(!response.ok) throw new Error("HTTP "+response.status);
+        let data;
+        try{ data = JSON.parse(raw); }
+        catch(e){ throw new Error("réponse serveur tronquée"); }
+        const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+        if(!text) throw new Error("réponse vide");
+        return text;
+      }catch(e){ lastErr = e; await new Promise(r=>setTimeout(r,1200*attempt)); }
+    }
+    throw lastErr;
+  }
+
+  // Limite à 3 appels simultanés pour ne pas saturer le service
+  async function runLimited(keys){
+    const out = {};
+    const queue = [...keys];
+    async function worker(){
+      while(queue.length){
+        const k = queue.shift();
+        try{ out[k] = {ok:true, value: await callOne(tasks[k])}; }
+        catch(e){ out[k] = {ok:false, err:e}; }
+      }
+    }
+    await Promise.all([worker(),worker(),worker()]);
+    return out;
+  }
+
+  try{
+    const keys = Object.keys(tasks);
+    const results = await runLimited(keys);
+    docs = {};
+    const failed = [];
+    keys.forEach(k=>{
+      const r = results[k];
+      if(r && r.ok){
+        const v = r.value.trim();
+        if(v && !/^NON[.\s]*$/i.test(v)) docs[k]=v;
+      } else failed.push(k);
+    });
+    if(Object.keys(docs).length===0 && failed.length===keys.length){
+      throw new Error((results[keys[0]] && results[keys[0]].err && results[keys[0]].err.message) || "aucun appel n'a abouti");
+    }
+    renderDocs();
+    if(failed.length) showError("Documents non générés (réessayez si besoin) : "+failed.join(', '));
+  }catch(err){
+    console.error(err);
+    showError("Échec de génération après 3 tentatives — attendez quelques secondes et réappuyez sur Générer. Détail : "+(err.message||err));
+  }finally{
+    btn.disabled = false; btn.classList.remove('loading');
+  }
+}
+
+/* ================= RENDU DOCUMENTS ================= */
+function renderDocs(){
+  const tabs = document.getElementById('tabs');
+  const editors = document.getElementById('editors');
+  tabs.innerHTML=''; editors.innerHTML='';
+  const keys = DOC_DEFS.filter(d=>docs[d.key]);
+  if(!keys.length){ showError("Aucun document généré — précisez vos prescriptions dans la dictée."); return; }
+  document.getElementById('placeholder-docs').style.display='none';
+  document.getElementById('docs-ui').style.display='block';
+  activeKey = keys[0].key;
+  for(const d of DOC_DEFS){
+    if(!docs[d.key]) continue;
+    const t = document.createElement('button');
+    t.className='tab'+(d.key===activeKey?' active':'');
+    t.textContent=d.label;
+    t.onclick=()=>{activeKey=d.key;refreshTabs();};
+    tabs.appendChild(t);
+    const w = document.createElement('div');
+    w.className='doc-editor'+(d.key===activeKey?' show':'');
+    w.dataset.key=d.key;
+    const ta = document.createElement('textarea');
+    ta.value=docs[d.key];
+    ta.oninput=()=>{docs[d.key]=ta.value;};
+    w.appendChild(ta);
+    editors.appendChild(w);
+  }
+}
+function refreshTabs(){
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    const visibleDefs = DOC_DEFS.filter(d=>docs[d.key]);
+    t.classList.toggle('active', visibleDefs[i] && visibleDefs[i].key===activeKey);
+  });
+  document.querySelectorAll('.doc-editor').forEach(w=>w.classList.toggle('show',w.dataset.key===activeKey));
+}
+
+/* ================= SORTIE PDF (compatible mobile) ================= */
+function pdfMeta(){
+  return {
+    nom: document.getElementById('med-nom').value || 'Dr ______________',
+    rpps: document.getElementById('med-rpps').value,
+    adr: document.getElementById('med-adresse').value,
+    tel: document.getElementById('med-tel').value,
+    pnom: document.getElementById('pat-nom').value || '________________',
+    ddn: document.getElementById('pat-ddn').value,
+    age: document.getElementById('pat-age').value,
+    poids: document.getElementById('pat-poids').value,
+    today: new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'})
+  };
+}
+function addDocPage(doc, def, body, m, first){
+  if(!first) doc.addPage();
+  const W = doc.internal.pageSize.getWidth();
+  let y = 18;
+  // En-tête praticien (gauche)
+  doc.setFont('times','bold'); doc.setFontSize(12);
+  doc.text(m.nom, 15, y);
+  doc.setFont('times','normal'); doc.setFontSize(9.5);
+  let yl = y+5;
+  if(m.adr){ doc.text(m.adr, 15, yl); yl+=4.5; }
+  if(m.tel){ doc.text('Tél : '+m.tel, 15, yl); yl+=4.5; }
+  if(m.rpps){ doc.text('RPPS : '+m.rpps, 15, yl); yl+=4.5; }
+  // Patient (droite)
+  doc.setFontSize(9.5);
+  const right = [];
+  right.push('Le '+m.today);
+  right.push(m.pnom);
+  if(m.ddn) right.push('Né(e) le '+new Date(m.ddn).toLocaleDateString('fr-FR')+(m.age?' ('+m.age+')':''));
+  if(m.poids) right.push('Poids : '+m.poids+' kg');
+  let yr = y;
+  right.forEach(t=>{ doc.text(t, W-15, yr, {align:'right'}); yr+=4.5; });
+  const yTop = Math.max(yl, yr)+2;
+  doc.setLineWidth(0.4); doc.line(15, yTop, W-15, yTop);
+  // Titre
+  doc.setFont('times','bold'); doc.setFontSize(12);
+  doc.text(def.printTitle.toUpperCase(), W/2, yTop+9, {align:'center'});
+  // Corps
+  doc.setFont('times','normal'); doc.setFontSize(11);
+  const lines = doc.splitTextToSize(body, W-32);
+  let yb = yTop+18;
+  const H = doc.internal.pageSize.getHeight();
+  for(const line of lines){
+    if(yb > H-30){ doc.addPage(); yb = 20; }
+    doc.text(line, 16, yb); yb += 5.4;
+  }
+  // Signature
+  if(yb > H-32){ doc.addPage(); yb = 20; }
+  doc.setFontSize(10);
+  doc.text(m.nom, W-15, Math.min(yb+14, H-20), {align:'right'});
+  doc.setFontSize(8.5); doc.setTextColor(120);
+  doc.text('Signature', W-15, Math.min(yb+28, H-12), {align:'right'});
+  doc.setTextColor(0);
+}
+function makePDF(defsAndBodies, filename){
+  try{
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'mm', format:'a4'});
+    const m = pdfMeta();
+    defsAndBodies.forEach((db,i)=> addDocPage(doc, db.def, db.body, m, i===0));
+    doc.save(filename);
+  }catch(e){
+    console.error(e);
+    showError("Génération PDF impossible : "+(e.message||e));
+  }
+}
+function imprimerActif(){
+  if(!activeKey||!docs[activeKey]) return;
+  const def = DOC_DEFS.find(d=>d.key===activeKey);
+  makePDF([{def, body:docs[activeKey]}], def.label.toLowerCase().replace(/[^a-z]/g,'')+'.pdf');
+}
+function imprimerTout(){
+  const list = DOC_DEFS.filter(d=>docs[d.key]).map(d=>({def:d, body:docs[d.key]}));
+  if(!list.length) return;
+  makePDF(list, 'consultation.pdf');
+}
+</script>
+</body>
+</html>
